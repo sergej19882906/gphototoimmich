@@ -81,40 +81,148 @@ function findImageByUrl(url) {
 function extractMetadata(img) {
   const metadata = {};
   
-  // Ищем родительский элемент с информацией о фото
-  const parent = img.closest('[data-id]') || img.closest('a[href*="/photo/"]');
+  // Ищем в более широком контексте - до 10 уровней вверх
+  let current = img;
+  let levels = 0;
   
-  if (parent) {
-    // Пытаемся получить дату из aria-label или других атрибутов
-    const ariaLabel = parent.getAttribute('aria-label') || '';
+  while (current && levels < 10) {
+    // Проверяем aria-label текущего элемента
+    const ariaLabel = current.getAttribute('aria-label') || '';
     
-    // Парсим дату из aria-label (формат: "15 янв. 2024 г." или "Jan 15, 2024")
-    const dateMatch = ariaLabel.match(/(\d{1,2})\s+(\w+)\s+(\d{4})/);
-    if (dateMatch) {
-      const months = {
-        'янв': 0, 'фев': 1, 'мар': 2, 'апр': 3, 'мая': 4, 'июн': 5,
-        'июл': 6, 'авг': 7, 'сен': 8, 'окт': 9, 'ноя': 10, 'дек': 11,
-        'jan': 0, 'feb': 1, 'mar': 2, 'apr': 3, 'may': 4, 'jun': 5,
-        'jul': 6, 'aug': 7, 'sep': 8, 'oct': 9, 'nov': 10, 'dec': 11
-      };
-      const day = parseInt(dateMatch[1]);
-      const month = months[dateMatch[2].toLowerCase().substring(0, 3)];
-      const year = parseInt(dateMatch[3]);
-      
-      if (month !== undefined) {
-        const date = new Date(year, month, day);
+    // Ищем дату в разных форматах
+    // Формат 1: "15 янв. 2024 г."
+    // Формат 2: "15 января 2024 г."
+    // Формат 3: "January 15, 2024"
+    // Формат 4: "15.01.2024"
+    // Формат 5: "2024-01-15"
+    
+    const datePatterns = [
+      /(\d{1,2})\s+(\w+\.?)\s+(\d{4})/,  // 15 янв. 2024 или 15 января 2024
+      /(\w+)\s+(\d{1,2}),?\s+(\d{4})/,   // January 15, 2024
+      /(\d{1,2})\.(\d{1,2})\.(\d{4})/,   // 15.01.2024
+      /(\d{4})-(\d{2})-(\d{2})/          // 2024-01-15
+    ];
+    
+    for (const pattern of datePatterns) {
+      const match = ariaLabel.match(pattern);
+      if (match) {
+        const date = parseDate(match, pattern);
+        if (date) {
+          metadata.dateTaken = date.toISOString();
+          metadata.dateModified = date.toISOString();
+          break;
+        }
+      }
+    }
+    
+    // Ищем описание в title или data-атрибутах
+    const title = current.getAttribute('title') || '';
+    const dataDescription = current.getAttribute('data-description') || '';
+    
+    if (title && title.trim() && !title.includes('http')) {
+      metadata.description = title.trim();
+    } else if (dataDescription && dataDescription.trim()) {
+      metadata.description = dataDescription.trim();
+    }
+    
+    // Проверяем data-атрибуты для даты
+    const dataDate = current.getAttribute('data-date') || 
+                     current.getAttribute('data-timestamp') ||
+                     current.getAttribute('data-created');
+    
+    if (dataDate && !metadata.dateTaken) {
+      const timestamp = parseInt(dataDate);
+      if (!isNaN(timestamp)) {
+        const date = new Date(timestamp * 1000); // если в секундах
         metadata.dateTaken = date.toISOString();
         metadata.dateModified = date.toISOString();
       }
     }
     
-    // Пытаемся получить описание из alt атрибута
-    if (img.alt && img.alt.trim()) {
+    // Если нашли дату, прекращаем поиск
+    if (metadata.dateTaken) break;
+    
+    current = current.parentElement;
+    levels++;
+  }
+  
+  // Дополнительно проверяем alt атрибут самого изображения
+  if (img.alt && img.alt.trim() && !metadata.description) {
+    // Проверяем, что alt не просто описание файла
+    if (!img.alt.includes('http') && !img.alt.includes('googleusercontent')) {
       metadata.description = img.alt.trim();
     }
   }
   
+  console.log('Extracted metadata:', metadata, 'from image:', img.src);
+  
   return metadata;
+}
+
+// Парсинг даты из разных форматов
+function parseDate(match, pattern) {
+  const months = {
+    'янв': 0, 'фев': 1, 'мар': 2, 'апр': 3, 'мая': 4, 'июн': 5,
+    'июл': 6, 'авг': 7, 'сен': 8, 'окт': 9, 'ноя': 10, 'дек': 11,
+    'января': 0, 'февраля': 1, 'марта': 2, 'апреля': 3, 'мая': 4, 'июня': 5,
+    'июля': 6, 'августа': 7, 'сентября': 8, 'октября': 9, 'ноября': 10, 'декабря': 11,
+    'jan': 0, 'feb': 1, 'mar': 2, 'apr': 3, 'may': 4, 'jun': 5,
+    'jul': 6, 'aug': 7, 'sep': 8, 'oct': 9, 'nov': 10, 'dec': 11,
+    'january': 0, 'february': 1, 'march': 2, 'april': 3, 'may': 4, 'june': 5,
+    'july': 6, 'august': 7, 'september': 8, 'october': 9, 'november': 10, 'december': 11
+  };
+  
+  try {
+    // Формат: 15 янв. 2024 или 15 января 2024
+    if (pattern.toString().includes('\\w+\\.?')) {
+      const day = parseInt(match[1]);
+      const monthStr = match[2].toLowerCase().replace('.', '');
+      const year = parseInt(match[3]);
+      const month = months[monthStr];
+      
+      if (month !== undefined && day > 0 && day <= 31 && year > 1900) {
+        return new Date(year, month, day);
+      }
+    }
+    
+    // Формат: January 15, 2024
+    if (pattern.toString().includes('\\w+\\s+\\d{1,2}')) {
+      const monthStr = match[1].toLowerCase();
+      const day = parseInt(match[2]);
+      const year = parseInt(match[3]);
+      const month = months[monthStr];
+      
+      if (month !== undefined && day > 0 && day <= 31 && year > 1900) {
+        return new Date(year, month, day);
+      }
+    }
+    
+    // Формат: 15.01.2024
+    if (pattern.toString().includes('\\d{1,2}\\.\\d{1,2}')) {
+      const day = parseInt(match[1]);
+      const month = parseInt(match[2]) - 1; // месяцы 0-11
+      const year = parseInt(match[3]);
+      
+      if (month >= 0 && month <= 11 && day > 0 && day <= 31 && year > 1900) {
+        return new Date(year, month, day);
+      }
+    }
+    
+    // Формат: 2024-01-15
+    if (pattern.toString().includes('\\d{4}-\\d{2}-\\d{2}')) {
+      const year = parseInt(match[1]);
+      const month = parseInt(match[2]) - 1;
+      const day = parseInt(match[3]);
+      
+      if (month >= 0 && month <= 11 && day > 0 && day <= 31 && year > 1900) {
+        return new Date(year, month, day);
+      }
+    }
+  } catch (e) {
+    console.error('Date parsing error:', e);
+  }
+  
+  return null;
 }
 
 // Загрузка через background.js (обходим CORS)
