@@ -15,7 +15,7 @@ function App() {
       zip.file('manifest.json', JSON.stringify({
         manifest_version: 3,
         name: "Google Photos to Immich Saver",
-        version: "1.0.0",
+        version: "2.0.0",
         description: "Сохраняет фото из Google Photos в Immich",
         permissions: ["activeTab", "storage", "contextMenus", "notifications"],
         host_permissions: ["<all_urls>"],
@@ -290,7 +290,7 @@ function showNotification(message, type) {
     </div>
     <div class="bar"><div class="fill" id="progFill"></div></div>
   </div>
-  <p class="version">v1.0.0</p>
+  <p class="version">v2.0.0</p>
   <script src="popup.js"></script>
 </body>
 </html>`)
@@ -431,7 +431,7 @@ SOFTWARE.`)
 
       // Создаём ZIP
       const content = await zip.generateAsync({ type: 'blob' })
-      saveAs(content, 'immich-google-photos-saver-v1.0.0.zip')
+      saveAs(content, 'immich-google-photos-saver-v2.0.0.zip')
       
       setDownloaded(true)
       setTimeout(() => setDownloaded(false), 3000)
@@ -458,7 +458,7 @@ SOFTWARE.`)
             </div>
           </div>
           <span className="px-3 py-1 bg-green-500/20 text-green-400 rounded-full text-xs font-medium">
-            v1.0.0
+            v2.0.0
           </span>
         </div>
       </header>
@@ -467,7 +467,7 @@ SOFTWARE.`)
       <section className="max-w-6xl mx-auto px-6 py-20 text-center">
         <div className="inline-flex items-center gap-2 px-4 py-2 bg-blue-500/10 border border-blue-500/20 rounded-full text-blue-300 text-sm mb-6">
           <span>🚀</span>
-          <span>Релиз 1.0.0 готов!</span>
+          <span>Релиз 2.0.0 готов!</span>
         </div>
         <h2 className="text-5xl md:text-6xl font-bold text-white mb-6">
           Сохраняйте фото из Google Photos
@@ -507,7 +507,7 @@ SOFTWARE.`)
             </span>
           ) : (
             <span className="flex items-center gap-2">
-              📦 Скачать релиз 1.0.0 (ZIP)
+              📦 Скачать релиз 2.0.0 (ZIP)
             </span>
           )}
         </button>
@@ -583,7 +583,7 @@ SOFTWARE.`)
 
       {/* Footer */}
       <footer className="border-t border-white/10 py-8 text-center text-slate-500 text-sm">
-        <p>Google Photos to Immich Saver v1.0.0 • MIT License • 2026</p>
+        <p>Google Photos to Immich Saver v2.0.0 • MIT License • 2026</p>
       </footer>
     </div>
   )
