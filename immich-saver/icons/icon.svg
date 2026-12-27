@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Background -->
+  <rect width="128" height="128" rx="20" fill="#3b82f6"/>
+  
+  <!-- Camera body -->
+  <rect x="24" y="40" width="80" height="56" rx="8" fill="white" opacity="0.95"/>
+  
+  <!-- Camera lens -->
+  <circle cx="64" cy="68" r="18" fill="#3b82f6" opacity="0.8"/>
+  <circle cx="64" cy="68" r="12" fill="white" opacity="0.6"/>
+  <circle cx="64" cy="68" r="6" fill="#3b82f6"/>
+  
+  <!-- Camera top -->
+  <rect x="44" y="32" width="24" height="12" rx="4" fill="white" opacity="0.95"/>
+  
+  <!-- Download arrow -->
+  <path d="M90 90 L90 105 L82 105 L96 118 L110 105 L102 105 L102 90 Z" fill="#10b981"/>
+  
+  <!-- Small photo indicator -->
+  <rect x="30" y="46" width="12" height="10" rx="2" fill="#10b981" opacity="0.8"/>
+</svg>
