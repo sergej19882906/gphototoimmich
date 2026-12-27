@@ -2,7 +2,7 @@
 
 > Chrome-расширение для сохранения фотографий из Google Photos на ваш self-hosted сервер [Immich](https://immich.app/)
 
-[![Version](https://img.shields.io/badge/version-1.0.0-blue?style=for-the-badge)]()
+[![Version](https://img.shields.io/badge/version-2.0.0-blue?style=for-the-badge)]()
 [![Chrome](https://img.shields.io/badge/Chrome-116+-green?style=for-the-badge&logo=googlechrome)]()
 [![Manifest](https://img.shields.io/badge/Manifest-V3-purple?style=for-the-badge)]()
 [![License](https://img.shields.io/badge/license-MIT-orange?style=for-the-badge)]()
