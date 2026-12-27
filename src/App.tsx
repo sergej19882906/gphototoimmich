@@ -56,11 +56,8 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
       return;
     }
     if (info.menuItemId === "saveSingle") {
-      chrome.tabs.sendMessage(tab.id, {
-        action: 'saveSingle',
-        imageUrl: info.srcUrl,
-        settings: data
-      });
+      // Загружаем одно фото через background (обходим CORS)
+      uploadImage(info.srcUrl, data.immichUrl, data.immichKey, tab.id);
     } else if (info.menuItemId === "saveMultiple") {
       chrome.tabs.sendMessage(tab.id, {
         action: 'saveMultiple',
@@ -69,6 +66,45 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     }
   });
 });
+
+// Загрузка изображения через background (нет CORS ограничений)
+async function uploadImage(imageUrl, immichUrl, immichKey, tabId) {
+  try {
+    // Загружаем изображение
+    const response = await fetch(imageUrl);
+    if (!response.ok) throw new Error(\`HTTP \${response.status}\`);
+    
+    const blob = await response.blob();
+    const fileName = \`photo_\${Date.now()}.jpg\`;
+    
+    // Создаём FormData
+    const formData = new FormData();
+    formData.append('assetData', blob, fileName);
+    
+    // Загружаем в Immich
+    const uploadRes = await fetch(\`\${immichUrl}/api/assets\`, {
+      method: 'POST',
+      headers: { 'x-api-key': immichKey },
+      body: formData
+    });
+    
+    if (uploadRes.ok) {
+      chrome.tabs.sendMessage(tabId, { 
+        action: 'showNotification', 
+        message: '✅ Фото успешно сохранено в Immich!', 
+        type: 'success' 
+      });
+    } else {
+      throw new Error(\`Upload failed: \${uploadRes.status}\`);
+    }
+  } catch (error) {
+    chrome.tabs.sendMessage(tabId, { 
+      action: 'showNotification', 
+      message: \`❌ Ошибка: \${error.message}\`, 
+      type: 'error' 
+    });
+  }
+}
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'testConnection') {
@@ -87,6 +123,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
+  if (request.action === 'uploadImage') {
+    uploadImage(request.imageUrl, request.immichUrl, request.immichKey, sender.tab.id)
+      .then(() => sendResponse({ success: true }))
+      .catch(err => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
   if (request.action === 'updateProgress') {
     chrome.runtime.sendMessage({
       action: 'updateProgress',
@@ -99,18 +142,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       zip.file('content.js', `chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'showSettingsRequired') {
     showNotification('⚠️ Сначала настройте URL сервера и API ключ в расширении!', 'warning');
-  } else if (request.action === 'saveSingle') {
-    processImages([request.imageUrl], request.settings);
+  } else if (request.action === 'showNotification') {
+    showNotification(request.message, request.type);
   } else if (request.action === 'saveMultiple') {
     const images = Array.from(document.querySelectorAll('img'))
-      .map(img => ({
-        src: img.src,
-        alt: img.alt || '',
-        title: img.title || ''
-      }))
-      .filter(img => isValidUrl(img.src));
+      .map(img => img.src)
+      .filter(url => isValidUrl(url));
 
-    const uniqueImages = [...new Map(images.map(img => [img.src, img])).values()];
+    const uniqueImages = [...new Set(images)];
 
     if (uniqueImages.length === 0) {
       showNotification('Фото не найдены на этой странице', 'error');
@@ -118,13 +157,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     }
 
     const count = prompt(
-      \`Найдено \${uniqueImages.length} фото. Сколько сохранить?\`,
+      'Найдено ' + uniqueImages.length + ' фото. Сколько сохранить?',
       uniqueImages.length
     );
 
     if (count !== null) {
       const numToSave = parseInt(count) || uniqueImages.length;
-      processImages(uniqueImages.slice(0, numToSave), request.settings);
+      processImagesViaBackground(uniqueImages.slice(0, numToSave), request.settings);
     }
   }
 });
@@ -143,16 +182,15 @@ function isValidUrl(url) {
   );
 }
 
-async function processImages(images, settings) {
+// Загрузка через background.js (обходим CORS)
+async function processImagesViaBackground(images, settings) {
   let success = 0;
   let fail = 0;
   const total = images.length;
 
-  showNotification(\`🔄 Начинаем загрузку \${total} фото...\`, 'info');
+  showNotification('🔄 Начинаем загрузку ' + total + ' фото...', 'info');
 
   for (let i = 0; i < total; i++) {
-    const imgData = typeof images[i] === 'string' ? { src: images[i] } : images[i];
-
     chrome.runtime.sendMessage({
       action: 'updateProgress',
       progress: {
@@ -163,47 +201,33 @@ async function processImages(images, settings) {
     });
 
     try {
-      const res = await fetch(imgData.src);
-      if (!res.ok) throw new Error(\`HTTP \${res.status}\`);
-
-      const blob = await res.blob();
-      let fileName = \`photo_\${Date.now()}_\${i + 1}\`;
-      let mimeType = blob.type || 'image/jpeg';
-
-      if (mimeType.includes('png')) fileName += '.png';
-      else if (mimeType.includes('webp')) fileName += '.webp';
-      else if (mimeType.includes('heic')) fileName += '.heic';
-      else fileName += '.jpg';
-
-      const formData = new FormData();
-      formData.append('assetData', blob, fileName);
-
-      if (imgData.description || imgData.alt) {
-        formData.append('description', imgData.description || imgData.alt || '');
-      }
-
-      const uploadRes = await fetch(\`\${settings.immichUrl}/api/assets\`, {
-        method: 'POST',
-        headers: { 'x-api-key': settings.immichKey },
-        body: formData
+      const result = await new Promise((resolve, reject) => {
+        chrome.runtime.sendMessage({
+          action: 'uploadImage',
+          imageUrl: images[i],
+          immichUrl: settings.immichUrl,
+          immichKey: settings.immichKey
+        }, response => {
+          if (response && response.success) {
+            resolve(response);
+          } else {
+            reject(new Error(response ? response.error : 'Unknown error'));
+          }
+        });
       });
-
-      if (uploadRes.ok) {
-        success++;
-      } else {
-        fail++;
-      }
+      success++;
     } catch (e) {
       fail++;
+      console.error('Ошибка загрузки:', e.message);
     }
   }
 
   if (success > 0 && fail === 0) {
-    showNotification(\`✅ Готово! Успешно загружено: \${success} фото\`, 'success');
+    showNotification('✅ Готово! Успешно загружено: ' + success + ' фото', 'success');
   } else if (success > 0 && fail > 0) {
-    showNotification(\`⚠️ Загружено: \${success}, Ошибок: \${fail}\`, 'warning');
+    showNotification('⚠️ Загружено: ' + success + ', Ошибок: ' + fail, 'warning');
   } else {
-    showNotification(\`❌ Не удалось загрузить фото. Ошибок: \${fail}\`, 'error');
+    showNotification('❌ Не удалось загрузить фото. Ошибок: ' + fail, 'error');
   }
 
   chrome.runtime.sendMessage({
@@ -226,20 +250,10 @@ function showNotification(message, type) {
     info: '#3b82f6'
   };
 
-  notification.style.cssText = \`
-    position: fixed;
-    top: 20px;
-    right: 20px;
-    background: \${colors[type] || colors.info};
-    color: white;
-    padding: 16px 24px;
-    border-radius: 8px;
-    font-size: 14px;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    z-index: 999999;
-    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-    max-width: 400px;
-  \`;
+  notification.style.cssText = 'position:fixed;top:20px;right:20px;background:' + 
+    (colors[type] || colors.info) + ';color:white;padding:16px 24px;border-radius:8px;' +
+    'font-size:14px;font-family:-apple-system,BlinkMacSystemFont,sans-serif;z-index:999999;' +
+    'box-shadow:0 4px 12px rgba(0,0,0,0.15);max-width:400px;';
 
   notification.textContent = message;
   document.body.appendChild(notification);
