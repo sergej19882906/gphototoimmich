@@ -37,11 +37,14 @@ async function uploadImage(imageUrl, immichUrl, immichKey, tabId) {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     
     const blob = await response.blob();
+    const now = new Date().toISOString();
     const fileName = `photo_${Date.now()}.jpg`;
     
-    // Создаём FormData
+    // Создаём FormData с обязательными полями
     const formData = new FormData();
     formData.append('assetData', blob, fileName);
+    formData.append('fileCreatedAt', now);
+    formData.append('fileModifiedAt', now);
     
     // Загружаем в Immich
     const uploadRes = await fetch(`${immichUrl}/api/assets`, {
@@ -57,7 +60,8 @@ async function uploadImage(imageUrl, immichUrl, immichKey, tabId) {
         type: 'success' 
       });
     } else {
-      throw new Error(`Upload failed: ${uploadRes.status}`);
+      const errorText = await uploadRes.text();
+      throw new Error(`Upload failed: ${uploadRes.status} - ${errorText}`);
     }
   } catch (error) {
     chrome.tabs.sendMessage(tabId, { 
