@@ -72,7 +72,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'testConnection') {
-    fetch(\`\${request.serverUrl}/api/server-info/ping\`, {
+    fetch(\`\${request.serverUrl}/api/server/ping\`, {
       method: 'GET',
       headers: { 'x-api-key': request.apiKey }
     })
