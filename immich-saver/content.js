@@ -4,9 +4,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   } else if (request.action === 'showNotification') {
     showNotification(request.message, request.type);
   } else if (request.action === 'saveMultiple') {
+    // Ищем только реальные фотографии (большие изображения)
     const images = Array.from(document.querySelectorAll('img'))
-      .map(img => img.src)
-      .filter(url => isValidUrl(url));
+      .filter(img => isRealPhoto(img))
+      .map(img => img.src);
 
     const uniqueImages = [...new Set(images)];
 
@@ -29,16 +30,36 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
 function isValidUrl(url) {
   if (!url || !url.startsWith('http')) return false;
-  if (url.includes('thumbnail') || url.includes('icon') || url.includes('sprite')) return false;
+  // Исключаем иконки, спрайты, логотипы
+  if (url.includes('icon') || url.includes('sprite') || url.includes('logo')) return false;
+  if (url.includes('button') || url.includes('avatar') || url.includes('profile')) return false;
+  
+  // Google Photos использует lh3.googleusercontent.com для реальных фото
+  if (url.includes('lh3.googleusercontent.com')) return true;
+  
+  // Проверяем расширения изображений
   return (
     url.includes('.jpg') ||
     url.includes('.jpeg') ||
     url.includes('.png') ||
     url.includes('.webp') ||
-    url.includes('.heic') ||
-    url.includes('googleusercontent') ||
-    url.includes('lh3.googleusercontent')
+    url.includes('.heic')
   );
+}
+
+// Проверяем, является ли изображение реальным фото (не UI элемент)
+function isRealPhoto(img) {
+  // Проверяем размеры - реальные фото обычно больше 200px
+  const rect = img.getBoundingClientRect();
+  if (rect.width < 200 || rect.height < 200) return false;
+  
+  // Проверяем naturalWidth/naturalHeight (реальный размер изображения)
+  if (img.naturalWidth < 200 || img.naturalHeight < 200) return false;
+  
+  // Проверяем URL
+  if (!isValidUrl(img.src)) return false;
+  
+  return true;
 }
 
 // Загрузка через background.js (обходим CORS)
