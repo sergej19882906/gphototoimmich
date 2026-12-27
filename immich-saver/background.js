@@ -18,8 +18,14 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
       return;
     }
     if (info.menuItemId === "saveSingle") {
-      // Загружаем одно фото через background (обходим CORS)
-      uploadImage(info.srcUrl, data.immichUrl, data.immichKey, tab.id);
+      // Запрашиваем метаданные из content script
+      chrome.tabs.sendMessage(tab.id, { 
+        action: 'getMetadata',
+        imageUrl: info.srcUrl
+      }, response => {
+        const metadata = response || {};
+        uploadImage(info.srcUrl, data.immichUrl, data.immichKey, tab.id, metadata);
+      });
     } else if (info.menuItemId === "saveMultiple") {
       chrome.tabs.sendMessage(tab.id, {
         action: 'saveMultiple',
@@ -30,7 +36,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 });
 
 // Загрузка изображения через background (нет CORS ограничений)
-async function uploadImage(imageUrl, immichUrl, immichKey, tabId) {
+async function uploadImage(imageUrl, immichUrl, immichKey, tabId, metadata = {}) {
   try {
     // Загружаем изображение
     const response = await fetch(imageUrl);
@@ -38,13 +44,31 @@ async function uploadImage(imageUrl, immichUrl, immichKey, tabId) {
     
     const blob = await response.blob();
     const now = new Date().toISOString();
-    const fileName = `photo_${Date.now()}.jpg`;
     
-    // Создаём FormData с обязательными полями
+    // Определяем дату создания из метаданных или используем текущую
+    const fileCreatedAt = metadata.dateTaken || now;
+    const fileModifiedAt = metadata.dateModified || now;
+    
+    // Определяем имя файла из метаданных или генерируем
+    const fileName = metadata.filename || `photo_${Date.now()}.jpg`;
+    
+    // Создаём FormData с метаданными
     const formData = new FormData();
     formData.append('assetData', blob, fileName);
-    formData.append('fileCreatedAt', now);
-    formData.append('fileModifiedAt', now);
+    formData.append('fileCreatedAt', fileCreatedAt);
+    formData.append('fileModifiedAt', fileModifiedAt);
+    formData.append('filename', fileName);
+    
+    // Добавляем описание если есть
+    if (metadata.description) {
+      formData.append('description', metadata.description);
+    }
+    
+    // Добавляем геолокацию если есть
+    if (metadata.latitude && metadata.longitude) {
+      formData.append('latitude', metadata.latitude);
+      formData.append('longitude', metadata.longitude);
+    }
     
     // Загружаем в Immich
     const uploadRes = await fetch(`${immichUrl}/api/assets`, {
@@ -90,7 +114,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   }
 
   if (request.action === 'uploadImage') {
-    uploadImage(request.imageUrl, request.immichUrl, request.immichKey, sender.tab.id)
+    uploadImage(request.imageUrl, request.immichUrl, request.immichKey, sender.tab.id, request.metadata || {})
       .then(() => sendResponse({ success: true }))
       .catch(err => sendResponse({ success: false, error: err.message }));
     return true;
