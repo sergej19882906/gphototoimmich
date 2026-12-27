@@ -1,4 +1,3 @@
-// Создание контекстного меню при установке расширения
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({
     id: "saveSingle",
@@ -12,7 +11,6 @@ chrome.runtime.onInstalled.addListener(() => {
   });
 });
 
-// Обработка кликов по контекстному меню
 chrome.contextMenus.onClicked.addListener((info, tab) => {
   chrome.storage.local.get(['immichUrl', 'immichKey'], (data) => {
     if (!data.immichUrl || !data.immichKey) {
@@ -20,11 +18,8 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
       return;
     }
     if (info.menuItemId === "saveSingle") {
-      chrome.tabs.sendMessage(tab.id, {
-        action: 'saveSingle',
-        imageUrl: info.srcUrl,
-        settings: data
-      });
+      // Загружаем одно фото через background (обходим CORS)
+      uploadImage(info.srcUrl, data.immichUrl, data.immichKey, tab.id);
     } else if (info.menuItemId === "saveMultiple") {
       chrome.tabs.sendMessage(tab.id, {
         action: 'saveMultiple',
@@ -34,9 +29,46 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   });
 });
 
-// Обработка сообщений от content script и popup
+// Загрузка изображения через background (нет CORS ограничений)
+async function uploadImage(imageUrl, immichUrl, immichKey, tabId) {
+  try {
+    // Загружаем изображение
+    const response = await fetch(imageUrl);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    
+    const blob = await response.blob();
+    const fileName = `photo_${Date.now()}.jpg`;
+    
+    // Создаём FormData
+    const formData = new FormData();
+    formData.append('assetData', blob, fileName);
+    
+    // Загружаем в Immich
+    const uploadRes = await fetch(`${immichUrl}/api/assets`, {
+      method: 'POST',
+      headers: { 'x-api-key': immichKey },
+      body: formData
+    });
+    
+    if (uploadRes.ok) {
+      chrome.tabs.sendMessage(tabId, { 
+        action: 'showNotification', 
+        message: '✅ Фото успешно сохранено в Immich!', 
+        type: 'success' 
+      });
+    } else {
+      throw new Error(`Upload failed: ${uploadRes.status}`);
+    }
+  } catch (error) {
+    chrome.tabs.sendMessage(tabId, { 
+      action: 'showNotification', 
+      message: `❌ Ошибка: ${error.message}`, 
+      type: 'error' 
+    });
+  }
+}
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  // Тест подключения к серверу Immich
   if (request.action === 'testConnection') {
     fetch(`${request.serverUrl}/api/server/ping`, {
       method: 'GET',
@@ -50,10 +82,16 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         success: false,
         error: err.message
       }));
-    return true; // Keep the message channel open for async response
+    return true;
   }
 
-  // Пересылка прогресса загрузки в popup
+  if (request.action === 'uploadImage') {
+    uploadImage(request.imageUrl, request.immichUrl, request.immichKey, sender.tab.id)
+      .then(() => sendResponse({ success: true }))
+      .catch(err => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
   if (request.action === 'updateProgress') {
     chrome.runtime.sendMessage({
       action: 'updateProgress',
