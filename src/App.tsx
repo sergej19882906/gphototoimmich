@@ -26,16 +26,12 @@ function App() {
         }],
         action: {
           default_popup: "popup.html",
-          default_icon: {
-            "16": "icons/icon16.png",
-            "48": "icons/icon48.png",
-            "128": "icons/icon128.png"
-          }
+          default_icon: "icons/icon.svg"
         },
         icons: {
-          "16": "icons/icon16.png",
-          "48": "icons/icon48.png",
-          "128": "icons/icon128.png"
+          "16": "icons/icon.svg",
+          "48": "icons/icon.svg",
+          "128": "icons/icon.svg"
         }
       }, null, 2))
 
@@ -413,99 +409,25 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.`)
 
-      // Генерация иконок через Canvas API
+      // SVG иконка
       const icons = zip.folder('icons')!
-
-      const generateIconPNG = (size: number): Promise<Blob> => {
-        return new Promise((resolve) => {
-          const canvas = document.createElement('canvas')
-          canvas.width = size
-          canvas.height = size
-          const ctx = canvas.getContext('2d')!
-          const s = size / 128
-
-          // Фон — скруглённый прямоугольник (синий градиент)
-          const gradient = ctx.createLinearGradient(0, 0, 0, size)
-          gradient.addColorStop(0, '#3b82f6')
-          gradient.addColorStop(1, '#1d4ed8')
-          ctx.fillStyle = gradient
-          roundRect(ctx, 0, 0, size, size, 20 * s)
-          ctx.fill()
-
-          // Камера — корпус
-          ctx.fillStyle = 'rgba(255,255,255,0.95)'
-          roundRect(ctx, 24 * s, 40 * s, 80 * s, 56 * s, 8 * s)
-          ctx.fill()
-
-          // Камера — верх (вспышка)
-          roundRect(ctx, 44 * s, 32 * s, 24 * s, 12 * s, 4 * s)
-          ctx.fill()
-
-          // Объектив — внешнее кольцо
-          ctx.fillStyle = 'rgba(59,130,246,0.8)'
-          ctx.beginPath()
-          ctx.arc(64 * s, 68 * s, 18 * s, 0, Math.PI * 2)
-          ctx.fill()
-
-          // Объектив — среднее кольцо
-          ctx.fillStyle = 'rgba(255,255,255,0.6)'
-          ctx.beginPath()
-          ctx.arc(64 * s, 68 * s, 12 * s, 0, Math.PI * 2)
-          ctx.fill()
-
-          // Объектив — центр
-          ctx.fillStyle = '#3b82f6'
-          ctx.beginPath()
-          ctx.arc(64 * s, 68 * s, 6 * s, 0, Math.PI * 2)
-          ctx.fill()
-
-          // Стрелка загрузки (зелёная)
-          ctx.fillStyle = '#10b981'
-          ctx.beginPath()
-          ctx.moveTo(90 * s, 90 * s)
-          ctx.lineTo(90 * s, 105 * s)
-          ctx.lineTo(82 * s, 105 * s)
-          ctx.lineTo(96 * s, 118 * s)
-          ctx.lineTo(110 * s, 105 * s)
-          ctx.lineTo(102 * s, 105 * s)
-          ctx.lineTo(102 * s, 90 * s)
-          ctx.closePath()
-          ctx.fill()
-
-          // Индикатор фото (зелёный квадрат)
-          ctx.fillStyle = 'rgba(16,185,129,0.8)'
-          roundRect(ctx, 30 * s, 46 * s, 12 * s, 10 * s, 2 * s)
-          ctx.fill()
-
-          canvas.toBlob((blob) => {
-            resolve(blob!)
-          }, 'image/png')
-        })
-      }
-
-      function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-        ctx.beginPath()
-        ctx.moveTo(x + r, y)
-        ctx.lineTo(x + w - r, y)
-        ctx.quadraticCurveTo(x + w, y, x + w, y + r)
-        ctx.lineTo(x + w, y + h - r)
-        ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
-        ctx.lineTo(x + r, y + h)
-        ctx.quadraticCurveTo(x, y + h, x, y + h - r)
-        ctx.lineTo(x, y + r)
-        ctx.quadraticCurveTo(x, y, x + r, y)
-        ctx.closePath()
-      }
-
-      const [icon16, icon48, icon128] = await Promise.all([
-        generateIconPNG(16),
-        generateIconPNG(48),
-        generateIconPNG(128),
-      ])
-
-      icons.file('icon16.png', icon16)
-      icons.file('icon48.png', icon48)
-      icons.file('icon128.png', icon128)
+      const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#3b82f6"/>
+      <stop offset="100%" style="stop-color:#1d4ed8"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="20" fill="url(#bg)"/>
+  <rect x="24" y="40" width="80" height="56" rx="8" fill="rgba(255,255,255,0.95)"/>
+  <rect x="44" y="32" width="24" height="12" rx="4" fill="rgba(255,255,255,0.95)"/>
+  <circle cx="64" cy="68" r="18" fill="rgba(59,130,246,0.8)"/>
+  <circle cx="64" cy="68" r="12" fill="rgba(255,255,255,0.6)"/>
+  <circle cx="64" cy="68" r="6" fill="#3b82f6"/>
+  <path d="M90 90 L90 105 L82 105 L96 118 L110 105 L102 105 L102 90 Z" fill="#10b981"/>
+  <rect x="30" y="46" width="12" height="10" rx="2" fill="rgba(16,185,129,0.8)"/>
+</svg>`
+      icons.file('icon.svg', svgIcon)
 
       // Создаём ZIP
       const content = await zip.generateAsync({ type: 'blob' })
