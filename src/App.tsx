@@ -68,20 +68,31 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 });
 
 // Загрузка изображения через background (нет CORS ограничений)
-async function uploadImage(imageUrl, immichUrl, immichKey, tabId) {
+async function uploadImage(imageUrl, immichUrl, immichKey, tabId, metadata = {}) {
   try {
     const response = await fetch(imageUrl);
     if (!response.ok) throw new Error(\`HTTP \${response.status}\`);
     
     const blob = await response.blob();
     const now = new Date().toISOString();
-    const fileName = \`photo_\${Date.now()}.jpg\`;
+    const fileCreatedAt = metadata.dateTaken || now;
+    const fileModifiedAt = metadata.dateModified || now;
+    const fileName = metadata.filename || \`photo_\${Date.now()}.jpg\`;
     
-    // FormData с обязательными полями для Immich API
     const formData = new FormData();
     formData.append('assetData', blob, fileName);
-    formData.append('fileCreatedAt', now);
-    formData.append('fileModifiedAt', now);
+    formData.append('fileCreatedAt', fileCreatedAt);
+    formData.append('fileModifiedAt', fileModifiedAt);
+    formData.append('filename', fileName);
+    
+    if (metadata.description) {
+      formData.append('description', metadata.description);
+    }
+    
+    if (metadata.latitude && metadata.longitude) {
+      formData.append('latitude', metadata.latitude);
+      formData.append('longitude', metadata.longitude);
+    }
     
     const uploadRes = await fetch(\`\${immichUrl}/api/assets\`, {
       method: 'POST',

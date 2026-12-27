@@ -3,13 +3,22 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     showNotification('⚠️ Сначала настройте URL сервера и API ключ в расширении!', 'warning');
   } else if (request.action === 'showNotification') {
     showNotification(request.message, request.type);
+  } else if (request.action === 'getMetadata') {
+    // Извлекаем метаданные для одного фото
+    const img = findImageByUrl(request.imageUrl);
+    const metadata = img ? extractMetadata(img) : {};
+    sendResponse(metadata);
+    return true;
   } else if (request.action === 'saveMultiple') {
     // Ищем только реальные фотографии (большие изображения)
     const images = Array.from(document.querySelectorAll('img'))
       .filter(img => isRealPhoto(img))
-      .map(img => img.src);
+      .map(img => ({
+        src: img.src,
+        metadata: extractMetadata(img)
+      }));
 
-    const uniqueImages = [...new Set(images)];
+    const uniqueImages = [...new Map(images.map(img => [img.src, img])).values()];
 
     if (uniqueImages.length === 0) {
       showNotification('Фото не найдены на этой странице', 'error');
@@ -62,6 +71,52 @@ function isRealPhoto(img) {
   return true;
 }
 
+// Поиск изображения по URL
+function findImageByUrl(url) {
+  return Array.from(document.querySelectorAll('img'))
+    .find(img => img.src === url);
+}
+
+// Извлечение метаданных из DOM Google Photos
+function extractMetadata(img) {
+  const metadata = {};
+  
+  // Ищем родительский элемент с информацией о фото
+  const parent = img.closest('[data-id]') || img.closest('a[href*="/photo/"]');
+  
+  if (parent) {
+    // Пытаемся получить дату из aria-label или других атрибутов
+    const ariaLabel = parent.getAttribute('aria-label') || '';
+    
+    // Парсим дату из aria-label (формат: "15 янв. 2024 г." или "Jan 15, 2024")
+    const dateMatch = ariaLabel.match(/(\d{1,2})\s+(\w+)\s+(\d{4})/);
+    if (dateMatch) {
+      const months = {
+        'янв': 0, 'фев': 1, 'мар': 2, 'апр': 3, 'мая': 4, 'июн': 5,
+        'июл': 6, 'авг': 7, 'сен': 8, 'окт': 9, 'ноя': 10, 'дек': 11,
+        'jan': 0, 'feb': 1, 'mar': 2, 'apr': 3, 'may': 4, 'jun': 5,
+        'jul': 6, 'aug': 7, 'sep': 8, 'oct': 9, 'nov': 10, 'dec': 11
+      };
+      const day = parseInt(dateMatch[1]);
+      const month = months[dateMatch[2].toLowerCase().substring(0, 3)];
+      const year = parseInt(dateMatch[3]);
+      
+      if (month !== undefined) {
+        const date = new Date(year, month, day);
+        metadata.dateTaken = date.toISOString();
+        metadata.dateModified = date.toISOString();
+      }
+    }
+    
+    // Пытаемся получить описание из alt атрибута
+    if (img.alt && img.alt.trim()) {
+      metadata.description = img.alt.trim();
+    }
+  }
+  
+  return metadata;
+}
+
 // Загрузка через background.js (обходим CORS)
 async function processImagesViaBackground(images, settings) {
   let success = 0;
@@ -71,6 +126,8 @@ async function processImagesViaBackground(images, settings) {
   showNotification('🔄 Начинаем загрузку ' + total + ' фото...', 'info');
 
   for (let i = 0; i < total; i++) {
+    const imgData = images[i];
+    
     chrome.runtime.sendMessage({
       action: 'updateProgress',
       progress: {
@@ -84,9 +141,10 @@ async function processImagesViaBackground(images, settings) {
       const result = await new Promise((resolve, reject) => {
         chrome.runtime.sendMessage({
           action: 'uploadImage',
-          imageUrl: images[i],
+          imageUrl: imgData.src,
           immichUrl: settings.immichUrl,
-          immichKey: settings.immichKey
+          immichKey: settings.immichKey,
+          metadata: imgData.metadata || {}
         }, response => {
           if (response && response.success) {
             resolve(response);
